@@ -1,0 +1,49 @@
+[Unit]
+Description=SSH tunnel manager (tunnelctl)
+# 等网络真正就绪再启动，避免开机时大量隧道同时失败重试。
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+# 建议使用专用普通用户运行；该用户只需能读配置文件、私钥与 known_hosts。
+# 创建示例：sudo useradd --system --no-create-home --shell /usr/sbin/nologin tunnel
+User=tunnel
+Group=tunnel
+
+ExecStart=/usr/local/bin/tunnelctl -config /etc/tunnelctl/config.yaml -log-level info
+
+# 单条隧道内部自己重连；只有进程异常退出（非 0）才由 systemd 拉起。
+Restart=always
+RestartSec=5
+
+# 配置错误、启动失败等以 1 退出时不要无限重启（否则错误配置会每 5 秒重启一次）。
+# systemctl stop 属于显式停止，不受该项影响。
+RestartPreventExitStatus=1
+
+# 收到 SIGTERM 后 tunnelctl 会关闭监听与连接，应在 10 秒内退出，这里留出余量。
+KillSignal=SIGTERM
+TimeoutStopSec=15
+
+# 日志统一交给 journald（tunnelctl 只写 stdout/stderr）。
+StandardOutput=journal
+StandardError=journal
+
+# 基础加固：不需要写系统目录，也不以 root 运行。配置与私钥放在 /etc 下即可读
+# （ProtectSystem=strict 只读整个文件系统；ProtectHome=read-only 仍允许读家目录）。
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=read-only
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+LockPersonality=true
+RestrictNamespaces=true
+SystemCallArchitectures=native
+
+# 若某条隧道需要监听 <1024 端口，取消下面两行注释即可；上面的加固项不会阻止
+# ambient capabilities，不需要关闭其他加固。
+#AmbientCapabilities=CAP_NET_BIND_SERVICE
+#CapabilityBoundingSet=CAP_NET_BIND_SERVICE
+
+[Install]
+WantedBy=multi-user.target

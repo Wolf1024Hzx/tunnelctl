@@ -1,0 +1,11 @@
+# 构建产物（仅忽略仓库根目录下的二进制；不能写成裸 `tunnelctl`，
+# 否则会连带忽略 cmd/tunnelctl/ 目录）
+/bin/
+/tunnelctl
+/tunnelctl.exe
+
+# 测试与编辑器临时文件
+*.test
+*.out
+.idea/
+.vscode/

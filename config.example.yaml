@@ -1,0 +1,51 @@
+# tunnelctl 示例配置
+#
+# 启动校验：tunnelctl -config config.example.yaml -validate
+# 启动服务：tunnelctl -config /etc/tunnelctl/config.yaml
+#
+# 字段默认值、行为语义见 README.md。所有 key 都是严格模式：拼错的字段会直接
+# 报错并给出行号，不会被静默忽略。
+#
+# 三条隧道共用 /etc/tunnelctl/known_hosts：首次连接前用 ssh-keyscan 把各主机
+# 的主机密钥写入该文件（见 README「安装与首次启动」）。
+
+tunnels:
+  # 场景一：访问内网数据库。只监听本机回环地址，远端目标由堡垒机侧转发。
+  - name: intranet-db
+    ssh_host: dba@10.20.30.40        # SSH 登录目标，必须写成 user@host；端口用 ssh_port
+    ssh_port: 22                     # 默认 22
+    local_bind: 127.0.0.1:13306      # 本机监听地址；端口冲突会持续重试且不影响其他隧道
+    remote_target: 10.20.5.12:3306   # 由 SSH 服务器侧连接的目标
+    identity_file: /etc/tunnelctl/keys/id_ed25519_db
+    known_hosts_file: /etc/tunnelctl/known_hosts
+    server_alive_interval: 30        # 保活间隔（秒），0 表示关闭保活
+    server_alive_count_max: 3        # 连续 3 次探测无响应即判定连接失效
+    restart_sec: 5                   # 重连基础间隔（秒），指数退避的起点
+    strict_host_key_checking: true   # 默认即 true；false 会跳过主机密钥校验并打 WARN
+
+  # 场景二：访问跳板机之后的 Web 服务。监听 0.0.0.0，供同网段其他机器使用。
+  - name: bastion-web
+    ssh_host: ops@bastion.example.com
+    local_bind: 0.0.0.0:18080
+    remote_target: 127.0.0.1:8080
+    identity_file: /etc/tunnelctl/keys/id_ed25519_ops
+    known_hosts_file: /etc/tunnelctl/known_hosts
+    server_alive_interval: 15
+    server_alive_count_max: 3
+    restart_sec: 5
+
+  # 场景三：访问第三方 API 网关。非标准 SSH 端口，并演示几个可选扩展字段。
+  - name: thirdparty-api
+    ssh_host: gw@api-gw.example.net
+    ssh_port: 2222
+    local_bind: 127.0.0.1:19090
+    remote_target: 10.99.0.20:443
+    identity_file: /etc/tunnelctl/keys/id_ed25519_gw
+    known_hosts_file: /etc/tunnelctl/known_hosts
+    server_alive_interval: 30
+    server_alive_count_max: 3
+    restart_sec: 5
+
+    # 可选扩展字段（都有安全默认值）：
+    connect_timeout: 10                           # TCP 连接 + SSH 握手总超时（秒），默认 10
+    max_restart_sec: 120                          # 退避上限（秒），默认 300，须 >= restart_sec
